@@ -2,6 +2,7 @@
 
 Estudiante: Silva Triviño John Jairo
 Periodo: SPA 2026-2027
+Fecha: 21/12/2026
 
 ## Cómo compilar
 

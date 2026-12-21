@@ -243,7 +243,7 @@
 
 	\textbf{Cómo se reconcilian los datos al volver la conexión:} Cada lote se guarda en la cola local del centro con su identificador y la hora de registro. Al volver el internet, el centro envía los lotes pendientes y la sede los aplica. Como cada lote lo escribe solo el centro donde se recibió, no hay conflictos entre centros distintos. Si algún dato de la sede no coincide con el del centro, prevalece el registro del centro de origen y se marca para revisión.
 
-	\textbf{Cómo evito que un lote quede registrado dos veces:} Cada lote lleva un identificador único generado en el centro de acopio. Si el centro reenvía un lote después de un corte, la sede ve que ese identificador ya existe y lo ignora, así que repetir el envío no crea un segundo registro. Si dos registros con identificadores distintos describen el mismo lote físico, el sistema lo marca para que una persona lo revise, y no borra ninguno por su cuenta.
+	\textbf{Cómo evito que un lote quede registrado dos veces:} Cada lote lleva un identificador único generado en el centro de acopio. Si el centro reenvía un lote después de un corte, la sede ve que ese identificador ya existe y lo ignora, así que repetir el envío no crea un segundo registro. Si dos registros con identificadores distintos describen el mismo lote físico, el sistema lo marca para que una persona lo revise, y no borra ninguno.
 \end{respuesta}
 
 \end{document}
