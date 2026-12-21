@@ -153,21 +153,11 @@
 \inciso{b}{0,6/10} Dibuja los componentes de la opción que elegiste y cómo se comunican. Distingue con líneas distintas la comunicación síncrona de la asíncrona, e indica qué funciones del caso separas y cuáles dejas juntas.
 
 \begin{respuesta}[b.1 -- Diagrama de componentes y comunicación]
-	\guia{Reemplace el esqueleto por su diagrama. Use líneas continuas para comunicación sincrónica y discontinuas para asíncrona.}
-
 	\begin{center}
-		\begin{tikzpicture}[
-			comp/.style={draw=uteqBlue, fill=uteqBlue!6, rounded corners=2pt, minimum width=3cm, minimum height=0.9cm, align=center, font=\small},
-			sinc/.style={-{Stealth}, thick, uteqBlue},
-			asinc/.style={-{Stealth}, thick, dashed, uteqTeal}
-			]
-			\node[comp] (c1) {Componente 1};
-			\node[comp, right=1.6cm of c1] (c2) {Componente 2};
-			\node[comp, below=1.2cm of c1] (c3) {Componente 3};
-			\draw[sinc] (c1) -- node[above, font=\scriptsize]{protocolo} (c2);
-			\draw[asinc] (c1) -- node[left, font=\scriptsize]{evento} (c3);
-		\end{tikzpicture}
+		\includegraphics[width=\linewidth]{img/diagrama-b1.png}
 	\end{center}
+
+	\textbf{Cómo leerlo:} la línea continua es comunicación síncrona y la punteada es asíncrona. El centro de acopio guarda cada lote en una cola local y lo envía cuando vuelve el internet, por eso esa flecha es asíncrona. Solo hay dos llamadas síncronas: la del servicio de certificados al servicio externo, que queda aislada de los pagos, y la de los compradores al portal.
 \end{respuesta}
 
 \begin{respuesta}[b.2 -- Funciones separadas y funciones que quedan juntas]
@@ -176,11 +166,11 @@
 		\toprule
 		\textbf{Función del caso} & \textbf{¿Separada o junta?} & \textbf{Con qué componente queda y por qué} \\
 		\midrule
-		Registro de lotes (acopio) & \guia{...} & \guia{...} \\
-		Control de calidad & \guia{...} & \guia{...} \\
-		Pago a productores & \guia{...} & \guia{...} \\
-		Certificado fitosanitario & \guia{...} & \guia{...} \\
-		Portal de compradores & \guia{...} & \guia{...} \\
+		Registro de lotes (acopio) & Junta (con calidad) & Servicio de acopio: ambas funciones trabajan sobre el mismo lote en el mismo centro. Separarlas sumaría una llamada de red entre servicios sin ganar nada para 4 desarrolladores. \\
+		Control de calidad & Junta (con registro) & Servicio de acopio: usa los datos del lote recién registrado y cambia poco, así que no justifica un servicio propio. \\
+		Pago a productores & Separada & Servicio de pagos: recibe el evento de lote aprobado por la cola, así que no depende del portal ni de certificados y, si cae, el mensaje espera. \\
+		Certificado fitosanitario & Separada & Servicio de certificados: su llamada externa de hasta 30 s queda aislada y se reintenta aparte, por lo que ya no bloquea el registro de pagos. \\
+		Portal de compradores & Separada & Portal con copia de solo lectura: consulta su propia copia, actualizada por eventos, y sus picos de visitas no frenan el registro de lotes. \\
 		\bottomrule
 	\end{tabularx}
 	\renewcommand{\arraystretch}{1}
