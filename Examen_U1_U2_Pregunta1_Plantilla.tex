@@ -186,10 +186,10 @@
 		\toprule
 		\textbf{Interacción} & \textbf{Síncrona o asíncrona} & \textbf{Tecnología} & \textbf{Si el receptor está caído} & \textbf{Justificación con datos del caso} \\
 		\midrule
-		1. El centro de acopio registra un lote & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		2. Se solicita el certificado al servicio externo & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		3. Un comprador consulta el estado de su lote & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		4. Al aprobarse la calidad, se genera el pago & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
+		1. El centro de acopio registra un lote & Asíncrona & Cola local del centro, enviada por AMQP & El lote queda guardado en la cola local y se reenvía al volver el internet; no se pierde. & El internet se cae entre 10 y 40 minutos varias veces al día y se registran unos 3000 lotes diarios; el centro no puede esperar respuesta. \\
+		2. Se solicita el certificado al servicio externo & Síncrona & REST sobre HTTPS, con tiempo límite & Certificados reintenta después con espera creciente; el pago no espera. & El servicio externo no es nuestro y tarda hasta 30 s en responder; esa espera queda dentro del servicio de certificados, aislada de los pagos. \\
+		3. Un comprador consulta el estado de su lote & Síncrona & REST sobre HTTPS & Si el portal cae, el comprador recibe un error y reintenta; el registro no se ve afectado. & El comprador espera la respuesta en pantalla; el portal lee su copia y responde aunque el servicio de acopio esté caído. \\
+		4. Al aprobarse la calidad, se genera el pago & Asíncrona & Cola de mensajes (RabbitMQ) & El mensaje espera en la cola y el pago se genera cuando el servicio vuelve; no se pierde. & Hoy el registro de pagos se bloquea si el servicio de certificados no responde; con la cola el pago no depende de otro servicio. \\
 		\bottomrule
 	\end{tabularx}
 	\renewcommand{\arraystretch}{1}
@@ -197,9 +197,8 @@
 \end{respuesta}
 
 \begin{respuesta}[c.2 -- ¿Cola de mensajes o registro de eventos?]
-	\textbf{Para las interacciones asíncronas elijo:} \guia{cola de mensajes / registro de eventos / ambos.}\\
-	\textbf{Justificación (orden de los mensajes, si hay que volver a leer eventos pasados, número de consumidores, costo de operación):} \guia{...}
-	\vspace{1.2cm}
+	\textbf{Para las interacciones asíncronas elijo:} cola de mensajes (RabbitMQ).\\
+	\textbf{Justificación (orden de los mensajes, si hay que volver a leer eventos pasados, número de consumidores, costo de operación):} El orden entre lotes no importa, porque cada lote se procesa por separado. No necesito volver a leer eventos pasados, ya que cada servicio guarda su propio estado en su base. Hay pocos consumidores (pagos, certificados y portal) y cada mensaje debe procesarse una sola vez por cada uno. En costo de operación, RabbitMQ es ligero y cabe en los 3 servidores con un equipo de 4 desarrolladores; un registro de eventos como Kafka exige más recursos y más operación, y no se justifica con unos 3000 lotes al día. Lo que pierdo es poder reproducir el historial completo de eventos; lo acepto porque el caso no lo pide.
 \end{respuesta}
 
 % ---------------- Inciso d ----------------
