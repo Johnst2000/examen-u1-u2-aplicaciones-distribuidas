@@ -205,42 +205,45 @@
 \inciso{d}{0,7/10} Propón cómo empaquetar y levantar el sistema con \textbf{Docker y Docker Compose} en los 3 servidores disponibles. Indica qué contenedores tendrías (incluido el bróker de mensajes, si lo usas), cuáles comparten red y cuáles tienen volumen persistente, y en qué servidor iría cada grupo de contenedores. Justifica la distribución con dos problemas del caso: que el portal no afecte al registro de lotes, y que al actualizar un servicio no se pierdan datos.
 
 \begin{respuesta}[d.1 -- Contenedores y su ubicación]
-	\renewcommand{\arraystretch}{1.6}
-	\begin{tabularx}{\linewidth}{@{}L{3.4cm}L{1.9cm}L{2.2cm}L{2.0cm}Y@{}}
+	{\small
+	\renewcommand{\arraystretch}{1.5}
+	\begin{tabularx}{\linewidth}{@{}L{3.0cm}L{1.3cm}L{2.5cm}L{1.6cm}Y@{}}
 		\toprule
 		\textbf{Contenedor (servicio)} & \textbf{Servidor} & \textbf{Red(es)} & \textbf{Volumen} & \textbf{Por qué ahí} \\
 		\midrule
-		\guia{...} & \guia{S1/S2/S3} & \guia{...} & \guia{sí/no} & \guia{...} \\
-		\guia{...} & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		\guia{...} & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		\guia{...} & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
+		acopio (registro y calidad) & S1 & red-registro, red-mensajes & no & Es lo que no puede parar; queda con su base y el bróker, lejos del portal. \\
+		db-acopio (MySQL) & S1 & red-registro & sí & Guarda los lotes; solo la usa el servicio de acopio. \\
+		rabbitmq (bróker) & S1 & red-mensajes & sí (colas durables) & Junto a quien publica los eventos; los mensajes sobreviven a un reinicio. \\
+		pagos & S2 & red-pagos, red-mensajes & no & Consume el evento de lote aprobado sin depender del portal. \\
+		db-pagos (MySQL) & S2 & red-pagos & sí & Los pagos no se pueden perder en una actualización. \\
+		certificados & S2 & red-pagos, red-mensajes & no & Su espera de hasta 30 s queda en S2 y no toca el registro de S1. \\
+		portal & S3 & red-portal, red-mensajes & no & Atiende a los compradores en un servidor propio. \\
+		db-portal (copia de lectura) & S3 & red-portal & sí & Copia actualizada por eventos; el portal no consulta la base de S1. \\
 		\bottomrule
 	\end{tabularx}
 	\renewcommand{\arraystretch}{1}
-	\guia{Agregue las filas que necesite.}
+	}
+
+	Cada servidor tiene su propio archivo Compose. Los servicios de S2 y S3 llegan al bróker por el puerto 5672 de S1.
 \end{respuesta}
 
 \begin{respuesta}[d.2 -- Justificación]
-	\textbf{Cómo evito que el portal afecte al registro de lotes:} \guia{...}
-	\vspace{0.8cm}
+	\textbf{Cómo evito que el portal afecte al registro de lotes:} El portal va en S3, con su propia base de lectura y sin compartir red ni base con S1. Cuando entran muchos compradores, solo se satura S3; el registro de lotes sigue corriendo en S1, que no atiende consultas del portal.
 
-	\textbf{Cómo actualizo un servicio sin perder datos:} \guia{...}
-	\vspace{0.8cm}
+	\textbf{Cómo actualizo un servicio sin perder datos:} Las bases y el bróker usan volúmenes persistentes, así que reiniciar o recrear un contenedor no borra los datos. Actualizo un servicio a la vez, bajando y levantando solo su contenedor, y no todo el sistema como hoy. Mientras un servicio está reiniciando, sus mensajes esperan en la cola durable y se procesan cuando vuelve. Así no se repite lo de la última actualización, donde se perdió el registro de un día completo.
 \end{respuesta}
 
 % ---------------- Inciso e ----------------
 \inciso{e}{0,5/10, Unidad I} Cuando un centro de acopio pierde el internet durante 40 minutos, el sistema queda dividido en dos partes que no se comunican. Decide qué debe priorizar el sistema en ese momento: \textbf{seguir registrando lotes}, aunque la sede central vea datos desactualizados (disponibilidad), o \textbf{rechazar registros} hasta que vuelva la conexión (consistencia). Justifica tu decisión con el modelo CAP. Explica cómo se pondrían de acuerdo los datos cuando vuelva la conexión, por ejemplo qué pasa si el mismo lote se registró dos veces.
 
 \begin{respuesta}[e -- Decisión según el modelo CAP]
-	\textbf{Mi sistema prioriza:} \guia{disponibilidad (AP) / consistencia (CP).}\\
-	\textbf{Justificación con el modelo CAP y los datos del caso:} \guia{...}
-	\vspace{1.0cm}
+	\textbf{Mi sistema prioriza:} disponibilidad (AP) mientras dura el corte, con consistencia eventual cuando vuelve la conexión.
 
-	\textbf{Cómo se reconcilian los datos al volver la conexión:} \guia{...}
-	\vspace{1.0cm}
+	\textbf{Justificación con el modelo CAP y los datos del caso:} Cuando un centro pierde el internet hay una partición real: el centro y la sede central no se comunican. El modelo CAP no pide elegir dos de tres para siempre; según Brewer (2012), la decisión se toma solo mientras dura la partición: o el sistema responde, o mantiene los datos idénticos en ambos lados. Elijo que siga registrando, porque los cortes duran de 10 a 40 minutos y ocurren varias veces al día, y con unos 3000 lotes diarios rechazar registros dejaría a los productores sin registrar y el trabajo se perdería o se haría en papel. Que la sede vea datos desactualizados unos minutos cuesta poco; un lote sin registrar cuesta más. Lo que sacrifico es la consistencia inmediata: durante el corte, el portal y los pagos pueden ver el estado anterior.
 
-	\textbf{Cómo evito que un lote quede registrado dos veces:} \guia{...}
-	\vspace{0.8cm}
+	\textbf{Cómo se reconcilian los datos al volver la conexión:} Cada lote se guarda en la cola local del centro con su identificador y la hora de registro. Al volver el internet, el centro envía los lotes pendientes y la sede los aplica. Como cada lote lo escribe solo el centro donde se recibió, no hay conflictos entre centros distintos. Si algún dato de la sede no coincide con el del centro, prevalece el registro del centro de origen y se marca para revisión.
+
+	\textbf{Cómo evito que un lote quede registrado dos veces:} Cada lote lleva un identificador único generado en el centro de acopio. Si el centro reenvía un lote después de un corte, la sede ve que ese identificador ya existe y lo ignora, así que repetir el envío no crea un segundo registro. Si dos registros con identificadores distintos describen el mismo lote físico, el sistema lo marca para que una persona lo revise, y no borra ninguno por su cuenta.
 \end{respuesta}
 
 \end{document}
