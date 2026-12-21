@@ -129,12 +129,12 @@
 		\toprule
 		\textbf{Criterio del caso} & \textbf{Monolito modular} & \textbf{SOA (servicios)} & \textbf{Microservicios síncronos} & \textbf{Microservicios con cola de mensajes} \\
 		\midrule
-		Portal lento que bloquea el registro de lotes & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		Servicio de certificados que tarda 30 s & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		Cortes de internet de 10 a 40 min & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		Actualizar sin detener el sistema & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		Equipo de 4 desarrolladores & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
-		Costo de operación con 3 servidores & \guia{...} & \guia{...} & \guia{...} & \guia{...} \\
+		Portal lento que bloquea el registro de lotes & No cambia: los módulos comparten proceso y la misma base MySQL; el portal sigue frenando el registro. & Resuelve en parte: el portal queda aparte, pero el bus y las bases compartidas siguen siendo cuello de botella. & Resuelve en parte: el portal va aparte, pero si consulta lotes en línea, sus consultas saturan al servicio de registro. & Resuelve: el portal lee una copia de solo lectura actualizada por eventos y no toca el registro. \\
+		Servicio de certificados que tarda 30 s & No cambia: la llamada de hasta 30 s sigue dentro del mismo proceso y bloquea el pago. & Resuelve en parte: certificados es un servicio aparte, pero se invoca en línea y el pago espera. & No resuelve: el pago espera hasta 30 s la respuesta y pueden encadenarse tiempos de espera. & Resuelve: la solicitud entra a una cola y el pago sigue; el certificado se reintenta aparte. \\
+		Cortes de internet de 10 a 40 min & Empeora: sin internet, el centro no llega al servidor único y no puede registrar. & No cambia: depende de llamadas de red a servicios centrales que quedan inalcanzables. & Empeora: hay más llamadas por red y cada corte las rompe todas. & Resuelve: el centro guarda el lote en una cola local y lo envía al volver internet. \\
+		Actualizar sin detener el sistema & No cambia: se despliega todo junto y hay que detener el sistema una hora. & Resuelve en parte: se actualiza un servicio, pero los contratos compartidos exigen coordinar. & Resuelve: cada servicio se despliega solo, aunque sus clientes deben tolerar el reinicio. & Resuelve: al reiniciar un servicio, los mensajes esperan en la cola y no se pierden datos. \\
+		Equipo de 4 desarrolladores & Favorece: un solo código y un solo despliegue son fáciles de mantener entre 4. & Empeora: el bus y la gestión de servicios son pesados para 4 personas. & Empeora: muchos servicios y llamadas entre ellos son difíciles de depurar con 4. & Empeora, pero es manejable: agrega bróker y consistencia eventual; con pocos servicios gruesos es abordable. \\
+		Costo de operación con 3 servidores & Favorece: cabe en uno o dos servidores. & Empeora: el bus y los servicios extra consumen más servidores. & Empeora: con muchos servicios, 3 servidores quedan justos. & Aceptable: RabbitMQ es ligero y 4 o 5 contenedores caben en 3 servidores. \\
 		\bottomrule
 	\end{tabularx}
 	\renewcommand{\arraystretch}{1}
@@ -142,14 +142,11 @@
 \end{respuesta}
 
 \begin{respuesta}[a.2 -- Decisión y opciones descartadas]
-	\textbf{Opción elegida (o combinación):} \guia{...}
-	\vspace{0.8cm}
+	\textbf{Opción elegida (o combinación):} microservicios con cola de mensajes, pero agrupados en pocos servicios gruesos y no uno por función: registro de lotes junto con control de calidad, pago a productores, certificados y portal, más un bróker de mensajes (RabbitMQ).
 
-	\textbf{Por qué descarto cada una de las otras opciones (con datos del caso):} \guia{...}
-	\vspace{1.6cm}
+	\textbf{Por qué descarto cada una de las otras opciones (con datos del caso):} Descarto el monolito modular porque el portal y el registro seguirían compartiendo proceso y la misma base MySQL, así que con muchos compradores los centros seguirían sin poder registrar, y cada actualización seguiría deteniendo todo una hora, como cuando se perdió el registro de un día de un centro. Descarto SOA porque su bus central es pesado de operar para 4 desarrolladores y 3 servidores, y sus llamadas siguen siendo en línea, así que el pago seguiría esperando los 30 s del servicio de certificados. Descarto los microservicios síncronos porque con cortes de internet de 10 a 40 minutos cada llamada falla mientras no hay conexión, y porque el pago seguiría esperando a un servicio que tarda hasta 30 s.
 
-	\textbf{Qué pierdo al elegir esta opción:} \guia{...}
-	\vspace{0.8cm}
+	\textbf{Qué pierdo al elegir esta opción:} Pierdo la consistencia inmediata: el portal y el pago pueden ver un dato unos segundos o minutos después. Además sumo un componente que vigilar, el bróker, y depurar un flujo por eventos es más difícil para un equipo de 4. Lo acepto porque el volumen es moderado, unos 3000 lotes al día, y a cambio dejo de bloquear el registro y de perder trabajo por cortes o actualizaciones.
 \end{respuesta}
 
 % ---------------- Inciso b ----------------
